@@ -593,6 +593,10 @@ pub struct Node {
     /// colors with alpha show the desktop through frosted glass.
     #[serde(default, skip_serializing_if = "is_false")]
     pub window_blur: bool,
+    /// Root only, macOS: rounds the window's own corners to this radius, px;
+    /// outside them the desktop shows through and the shadow follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_radius: Option<f32>,
 }
 
 impl Serialize for Node {
@@ -606,6 +610,9 @@ impl<'de> Deserialize<'de> for Node {
         let node = Node::deserialize(deserializer)?;
         if node.corners.is_some() && matches!(node.kind, Kind::Block { .. }) {
             return Err(serde::de::Error::custom("corners require a row, column or stack"));
+        }
+        if node.window_radius.is_some_and(|radius| !(radius >= 0.)) {
+            return Err(serde::de::Error::custom("window_radius must be a number of px, 0 or more"));
         }
         if node.children().iter().any(|child| child.options.is_some()) {
             return Err(serde::de::Error::custom("options are only allowed on the root layout node"));
@@ -655,6 +662,7 @@ impl Node {
             toast: None,
             window_drag: false,
             window_blur: false,
+            window_radius: None,
         }
     }
 
@@ -1172,6 +1180,18 @@ mod tests {
         invalid["content"]["pane"]["corners"]["radii"][1] = serde_json::json!(-1);
         assert!(serde_json::from_value::<Node>(invalid).is_err());
         assert!(serde_json::to_value(PaneFrame::default()).unwrap().get("corners").is_none());
+    }
+
+    #[test]
+    fn window_radius_round_trips_and_rejects_negatives() {
+        let source = serde_json::json!({ "id": "root", "type": "row", "window_radius": 20.0, "children": [] });
+        let n: Node = serde_json::from_value(source.clone()).unwrap();
+        assert_eq!(n.window_radius, Some(20.0));
+        assert_eq!(serde_json::to_value(&n).unwrap(), source);
+        let mut invalid = source;
+        invalid["window_radius"] = serde_json::json!(-1);
+        assert!(serde_json::from_value::<Node>(invalid).is_err());
+        assert!(serde_json::to_value(Node::new("root", Kind::Row { children: vec![] })).unwrap().get("window_radius").is_none());
     }
 
     #[test]

@@ -12,6 +12,51 @@ pub fn init(cx: &mut App) {
     refresh_menus(cx);
 }
 
+/// Rounds the window's corners to `radius` px (0: the system's own). GPUI
+/// draws into the view's layer, so clipping it clips everything drawn; the
+/// window is see-through outside (`Transparent`), and its shadow, which
+/// macOS takes from what's drawn, is asked again once the clip shows.
+#[cfg(target_os = "macos")]
+pub fn set_window_radius(window: &Window, radius: f32) {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyObject, Bool};
+    use objc2_foundation::NSString;
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+    let view = handle.ns_view.as_ptr().cast::<AnyObject>();
+    unsafe {
+        let layer: *mut AnyObject = msg_send![view, layer];
+        if layer.is_null() {
+            return;
+        }
+        let _: () = msg_send![layer, setCornerRadius: radius as f64];
+        let _: () = msg_send![layer, setMasksToBounds: Bool::new(radius > 0.)];
+        // The squircle macOS gives its own windows (kCACornerCurveContinuous).
+        let _: () = msg_send![layer, setCornerCurve: &*NSString::from_str("continuous")];
+    }
+    window.on_next_frame(|window, _| invalidate_shadow(window));
+}
+
+/// Makes macOS draw the window's shadow again from what's on screen.
+#[cfg(target_os = "macos")]
+fn invalidate_shadow(window: &Window) {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+    let view = handle.ns_view.as_ptr().cast::<AnyObject>();
+    unsafe {
+        let ns_window: *mut AnyObject = msg_send![view, window];
+        if !ns_window.is_null() {
+            let _: () = msg_send![ns_window, invalidateShadow];
+        }
+    }
+}
+
 pub fn action(name: &str) -> Option<Box<dyn Action>> {
     match name {
         "app.quit" => Some(Box::new(Quit)),

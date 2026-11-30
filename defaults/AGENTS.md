@@ -310,6 +310,11 @@ Properties any node can have:
   then show the desktop through frosted glass: make `background` and
   `canvas` transparent and give the sidebar a translucent `chrome`
   (`"#0b102466"`). Nodes with solid colors stay solid.
+- Root only, macOS: `"window_radius": 20` rounds the window's own corners
+  to that radius (px), rounder than the system's. Outside them the desktop
+  shows through, without blur unless `window_blur` asks for it, and the
+  shadow follows the shape. Full screen keeps square corners. Linux and
+  Windows ignore it. Match it to your cards' radius with `"titlebar": "none"`.
 - Root only: `"title"` is the name Settings shows for this layout (else its file name).
 - Root only: `"preview": "layouts/<name>.svg"` (or png): the picture the
   settings screen shows for this layout. Draw one when you make a layout;

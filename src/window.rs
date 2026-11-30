@@ -533,7 +533,9 @@ pub struct AppWindow {
     /// Where a press on a `window_drag` node started, until it moves the window.
     drag_from: Option<Point<Pixels>>,
     titlebar_applied: Option<(crate::layout::Titlebar, Option<[f32; 2]>)>,
-    blur_applied: bool,
+    background_applied: gpui::WindowBackgroundAppearance,
+    /// The corner radius the window has, px (0: the system's own).
+    radius_applied: f32,
     focused_pane: Option<String>,
     /// The mod block holding the keyboard for directional navigation.
     focused_block: Option<String>,
@@ -654,8 +656,9 @@ impl AppWindow {
             pointer: Point::default(),
             drag_from: None,
             titlebar_applied: None,
-            // Windows open opaque: leave the platform alone until a layout asks for blur.
-            blur_applied: false,
+            // Windows open opaque: leave the platform alone until a layout asks for more.
+            background_applied: gpui::WindowBackgroundAppearance::Opaque,
+            radius_applied: 0.,
             focused_pane: None,
             focused_block: None,
             synced_model_pane: None,
@@ -6038,7 +6041,8 @@ impl Render for AppWindow {
         self.publish_focused_selection(window, cx);
         self.tick_floats(window);
         self.apply_titlebar(window);
-        self.apply_blur(window);
+        self.apply_background(window);
+        self.apply_window_radius(window);
         if mods::publish_window(self.window_json(window)) {
             self.refresh_snapshot_mods(cx);
         }

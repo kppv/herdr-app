@@ -62,14 +62,42 @@ impl AppWindow {
         });
     }
 
-    /// The root's `window_blur`: frosted glass behind the window, else opaque.
-    pub(super) fn apply_blur(&mut self, window: &mut Window) {
-        let want = self.chrome.window_blur;
-        if self.blur_applied == want {
+    /// The root's `window_blur`: frosted glass behind the window. A rounded
+    /// window (`window_radius`, macOS) is see-through outside its corners.
+    /// Else opaque.
+    pub(super) fn apply_background(&mut self, window: &mut Window) {
+        let want = if self.chrome.window_blur {
+            gpui::WindowBackgroundAppearance::Blurred
+        } else if self.window_radius(window) > 0. {
+            gpui::WindowBackgroundAppearance::Transparent
+        } else {
+            gpui::WindowBackgroundAppearance::Opaque
+        };
+        if self.background_applied == want {
             return;
         }
-        self.blur_applied = want;
-        window.set_background_appearance(if want { gpui::WindowBackgroundAppearance::Blurred } else { gpui::WindowBackgroundAppearance::Opaque });
+        self.background_applied = want;
+        window.set_background_appearance(want);
+    }
+
+    /// The window's corner radius, px on screen: the root's `window_radius`
+    /// on macOS outside full screen, else 0 (the system's own corners).
+    fn window_radius(&self, window: &Window) -> f32 {
+        if !cfg!(target_os = "macos") || window.is_fullscreen() {
+            return 0.;
+        }
+        f32::from(settings::z(self.chrome.window_radius.unwrap_or(0.)))
+    }
+
+    /// Rounds the window to the root's `window_radius` (macOS).
+    pub(super) fn apply_window_radius(&mut self, window: &mut Window) {
+        let want = self.window_radius(window);
+        if self.radius_applied == want {
+            return;
+        }
+        self.radius_applied = want;
+        #[cfg(target_os = "macos")]
+        crate::macos::set_window_radius(window, want);
     }
 
     /// What mods know about the window: `window()`.
